@@ -17,6 +17,7 @@ import { todayISO } from './format.js'
 import { exConverted, exView, viewTarget, storedTarget, storedRow } from './ex-unit.js'
 import { warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
 import { withSessionTarget } from './session-targets.js'
+import { QUICK_CARDIO_DURATION } from './quick-entry.js'
 
 /**
  * Where a planned session's reps come from (Settings → During a workout). 'plan', the default:
@@ -281,6 +282,15 @@ export const builtOutOfProgression = (entry, routine) => entry?.noProg === true 
  * it is logged into the past (sessionHistory).
  */
 export function buildSessionEntry(st, id, cfg, routine, slot) {
+  if (cfg?.[QUICK_CARDIO_DURATION]) {
+    const { [QUICK_CARDIO_DURATION]: _quick, ...clean } = cfg
+    const entry = buildSessionEntry(st, id, clean, routine, slot)
+    const min = Number(clean.min)
+    if (!routine && modeOf({ ...clean, id }) === 'cardio' && Number.isFinite(min) && min > 0 && entry.sets.length) {
+      return { ...entry, sets: [{ ...entry.sets[0], min }], target: { ...entry.target, min, sets: 1 } }
+    }
+    return entry
+  }
   const full = { ...cfg, id }
   const past = sessionHistory(st)
   if (routine) return buildPlannedEntry(past, full, routine, { noProg: builtOutOfProgression(slot, routine) })
