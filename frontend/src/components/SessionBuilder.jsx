@@ -7,6 +7,8 @@ import { exOr } from '../lib/exercises.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
 import { groupOfTerm } from '../lib/muscle-filter.js'
 import { buildSession, swapPick, sessionRoutine, DURATIONS, QUICK_DURATIONS, FULL_BODY_TERMS } from '../lib/session-builder.js'
+import { buildQuickSession, swapQuickPick, quickStartConfigs, estimateQuickSeconds, QUICK_CARDIO_ID, QUICK_CARDIO_MINUTES } from '../lib/quick-session.js'
+import { fmtClock } from '../lib/circuit-copy.js'
 import { startBuiltSession, exerciseDetailSheet } from '../sheets.jsx'
 import { nav } from '../lib/nav.js'
 import { Thumb } from './Media.jsx'
@@ -23,19 +25,20 @@ import { isoRun } from '../lib/bidi.js'
 
 const termName = term => { const g = groupOfTerm(term); return g ? t(g.name) : t(MUSCLE_NAME[term] || term) }
 const whyLine = why => why.map(w => (w[0] === 'A classic for {0}' ? t(w[0], t(w[1])) : t(...w))).join(' · ')
-const amount = c => isoRun(c.mode === 'time' ? `${c.sets} × ${c.sec} s` : `${c.sets} × ${c.reps}`)
+const amount = c => c.mode === 'cardio' ? t('{0} min', c.min) : isoRun(c.mode === 'time' ? `${c.sets} × ${c.sec} s` : `${c.sets} × ${c.reps}`)
 
 export function SessionBuilder ({ terms, close, quick = false }) {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const [minutes, setMinutes] = useState(40)
   const [seed, setSeed] = useState(1)
+  const [cardioMinutes, setCardioMinutes] = useState(0)
   const [swaps, setSwaps] = useState([])   // [index, seed] in order, replayed over the base
   const session = useMemo(() => {
-    let out = buildSession(S, { terms, minutes, seed })
-    for (const [i, sd] of swaps) out = swapPick(S, out, i, { seed: sd })
+    let out = quick ? buildQuickSession(S, { terms, minutes, seed, cardioMinutes }) : buildSession(S, { terms, minutes, seed })
+    for (const [i, sd] of swaps) out = quick ? swapQuickPick(S, out, i, { seed: sd }) : swapPick(S, out, i, { seed: sd })
     return out
-  }, [S.workouts, S.equipProfiles, S.activeEquipId, S.equipFilterOn, S.bench, S.dumbbells, S.customEx, S.favEx, terms, minutes, seed, swaps]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [S, terms, minutes, seed, swaps, quick, cardioMinutes])
   const title = quick ? t('Full Body') : terms.map(termName).join(' + ')
   const gyms = quick ? gymsOf(S) : []
   const active = activeProfile(S)
@@ -47,10 +50,16 @@ export function SessionBuilder ({ terms, close, quick = false }) {
       if (gymsOf(s).some(p => p.id === id)) { switchGym(s, id); s.equipFilterOn = true }
     })
     setSwaps([])
+    setCardioMinutes(0)
   }
   const shuffle = () => { setSwaps([]); setSeed(x => x + 1) }
   const swapOne = i => setSwaps(list => [...list, [i, seed * 31 + list.length + 7]])
-  const start = () => startBuiltSession(session.picks.map(p => p.cfg), title, close)
+  const start = () => {
+    if (quick && estimateQuickSeconds(useStore.getState().S, session.picks) > session.budgetSeconds) {
+      setSwaps([]); setSeed(x => x + 1); return
+    }
+    startBuiltSession(quick ? quickStartConfigs(session.picks) : session.picks.map(p => p.cfg), title, close)
+  }
   const save = () => {
     const r = sessionRoutine(session, { id: uid(), name: title })
     update(s => { s.routines.push(r) })
@@ -70,15 +79,20 @@ export function SessionBuilder ({ terms, close, quick = false }) {
     </div>}
     <Segmented value={String(minutes)} onChange={v => { setSwaps([]); setMinutes(Number(v)) }}
       options={(quick ? QUICK_DURATIONS : DURATIONS).map(m => ({ value: String(m), label: t('{0} min', m) }))} />
+    {quick && <div className="list" style={{ marginTop: 12 }}>
+      <SelectRow icon="figureRun" title={t('Cardio') + ' · ' + exerciseNameFor(exOr(QUICK_CARDIO_ID))} value={String(cardioMinutes)}
+        options={QUICK_CARDIO_MINUTES.filter(m => m <= minutes - 10).map(m => ({ value: String(m), label: m ? t('{0} min', m) : t('None') }))}
+        onChange={v => { setSwaps([]); setCardioMinutes(Number(v)) }} />
+    </div>}
     {session.tired.length > 0 && <div className="sb-note small" data-sb-tired>
       <Icon name="figureStrength" />
       <span>{tn('{1} is still recovering, so it sits this one out.', '{1} are still recovering, so they sit this one out.', session.tired.length, new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(session.tired.map(m => t(MUSCLE_NAME[m]))))}</span>
     </div>}
     {session.allTired && <div className="sb-note small" data-sb-alltired>
-      <Icon name="info" /><span>{t('Everything you picked is still recovering. Here it is anyway, go easy.')}</span>
+      <Icon name="info" /><span>{quick ? t('Rest day') : t('Everything you picked is still recovering. Here it is anyway, go easy.')}</span>
     </div>}
     {empty
-      ? <div className="empty" style={{ marginTop: 14 }}><div className="ico"><Icon name="kettlebell" /></div>{t('Nothing here trains that with the equipment you have. Try another muscle or Show all equipment.')}</div>
+      ? <div className="empty" style={{ marginTop: 14 }}><div className="ico"><Icon name="kettlebell" /></div>{quick && session.allTired ? t('Rest day') : t('Nothing here trains that with the equipment you have. Try another muscle or Show all equipment.')}</div>
       : <div className="list sb-list" style={{ marginTop: 14 }}>
         {session.picks.map((p, i) => {
           const ex = exOr(p.id)
@@ -88,11 +102,11 @@ export function SessionBuilder ({ terms, close, quick = false }) {
               <span className={'tt ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</span>
               <span className="ss">{amount(p.cfg)}{p.why.length ? ' · ' + whyLine(p.why) : ''}</span>
             </button>
-            <button type="button" className="iconbtn" aria-label={t('Swap {0}', exerciseNameFor(ex))} title={t('Swap')} onClick={() => swapOne(i)}><Icon name="swap" /></button>
+            {!p.cardio && <button type="button" className="iconbtn" aria-label={t('Swap {0}', exerciseNameFor(ex))} title={t('Swap')} onClick={() => swapOne(i)}><Icon name="swap" /></button>}
           </div>
         })}
       </div>}
-    {!empty && <div className="small muted sb-total">{t('About {0} min, {1}.', session.minutes, tn('{0} exercise', '{0} exercises', session.picks.length))}</div>}
+    {!empty && <div className="small muted sb-total">{t('About {0} min, {1}.', session.minutes, tn('{0} exercise', '{0} exercises', session.picks.length))}{quick && <> · {fmtClock(session.estimatedSeconds)} / {fmtClock(session.budgetSeconds)}</>}</div>}
     <div className="sb-actions">
       <Button variant="primary" icon="play" disabled={empty} onClick={start}>{t('Start workout')}</Button>
       <div className="sb-actions-2">
