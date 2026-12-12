@@ -19,6 +19,8 @@ import { modeOf, fmtMetres } from '../lib/history.js'
 import Media, { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
+import { swapActiveWorkoutExercise } from '../sheets.jsx'
+import { hasCompletedWork } from '../lib/workout-model.js'
 
 const nameOf = id => (EXIDX[id] ? exerciseNameText(EXIDX[id]) : String(id ?? ''))
 
@@ -83,6 +85,9 @@ function Ready({ S, close }) {
       <Thumb ex={EXIDX[st.id] || { id: st.id, n: st.id }} />
       <span className="cp-st-m"><span className="cp-st-n">{nameOf(st.id)}</span>
         <span className="cp-st-s">{st.mode === 'time' && ['intervals', 'emom'].includes(g.cfg.mode) ? '' : targetLine(S, st)}</span></span>
+      {st.slot === 0 && !A.entries[st.idx]?.sets?.some(hasCompletedWork) &&
+        <button type="button" className="iconbtn" aria-label={t('Swap exercise') + ': ' + nameOf(st.id)}
+          title={t('Swap exercise')} onClick={() => { close(); swapActiveWorkoutExercise(st.idx) }}><Icon name="swap" /></button>}
     </li>)}</ol>
     <div className="cp-ready-go">
       <Button variant="primary" icon="play" onClick={() => useCircuit.getState().start()}>{t('Start the clock')}</Button>

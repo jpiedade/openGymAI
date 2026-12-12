@@ -86,3 +86,16 @@ describe('safe active exercise swap', () => {
     expect(active.cur).toBe(cursor)
   })
 })
+
+describe('partially completed unilateral exercise', () => {
+  it('requires confirmation and preserves completed limb data', () => {
+    const row = { w: 12, r: 10, done: false, sides: { L: { w: 12, r: 10, done: true }, R: { w: 12, r: 10, done: false } } }
+    const original = entry('bench', { sets: [row] })
+    const active = { cur: 0, entries: [original] }
+    expect(swapActiveExercise(active, 0, replacement())).toEqual({ needsConfirmation: true, grouped: false, index: 0 })
+    expect(active.entries).toEqual([original])
+    expect(swapActiveExercise(active, 0, replacement(), { loggedConfirmed: true })).toEqual({ inserted: true, index: 1 })
+    expect(active.entries[0]).toBe(original)
+    expect(active.entries[0].sets[0].sides.L.done).toBe(true)
+  })
+})
