@@ -2248,7 +2248,16 @@ export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCo
 
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).
+// The running circuit holds a snapshot of its stations and their entry indices.
+function circuitSwapBlocked() {
+  const run = useCircuit.getState().run
+  if (!run || run.ended) return false
+  toast(t('Stop the clock'))
+  return true
+}
+
 export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
+  if (circuitSwapBlocked()) return
   const active = S().active
   if (!active?.entries?.[index]) return
 
@@ -2286,6 +2295,7 @@ export function swapActiveWorkoutToBackup(index, backupId) {
 }
 
 function commitActiveSwap(index, ex, cfg) {
+  if (circuitSwapBlocked()) return
   const st = S()
   const current = st.active?.entries?.[index]
   if (!current) return
@@ -2308,6 +2318,7 @@ function commitActiveSwap(index, ex, cfg) {
   }
 
   const apply = options => {
+    if (circuitSwapBlocked()) return
     // A timed callback closes over entry/set indexes. Invalidate it before the selected
     // occurrence can be replaced or a new entry shifts those indexes.
     ui().stopWork()
@@ -2325,7 +2336,7 @@ function commitActiveSwap(index, ex, cfg) {
       }
     }
   }
-  const logged = (current.sets || []).some(set => set.done === true)
+  const logged = (current.sets || []).some(hasCompletedWork)
   if (!logged) { apply(); return }
 
   if (current.sg) {
