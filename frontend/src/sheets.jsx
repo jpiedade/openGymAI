@@ -2252,6 +2252,25 @@ export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCo
 export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
   const active = S().active
   if (!active?.entries?.[index]) return
+  const current = active.entries[index]
+  if (current.sg === DAILY_FIVE_GROUP) {
+    const run = useCircuit.getState().run
+    if ((run && !run.ended) || active.entries.some(e => e.sets?.some(hasCompletedWork))) {
+      toast(t('Finish the current workout first.')); return
+    }
+    menuSheet({
+      title: t('Swap exercise'),
+      items: dailyFiveAlternatives(current.id).map(id => ({
+        icon: 'swap', label: exerciseNameFor(EXIDX[id]),
+        onClick: () => {
+          const live = S().active
+          if (live?.id !== active.id || live.entries[index]?.id !== current.id) return
+          commitActiveSwap(index, EXIDX[id], null)
+        }
+      }))
+    })
+    return
+  }
 
   // The "+" on a picker row commits with the default config, exactly as it does in the add
   // flows; tapping the row still opens the config sheet first.
@@ -2293,7 +2312,7 @@ function commitActiveSwap(index, ex, cfg) {
   // Daily 5 keeps the five fixed-length stations and their bodyweight prescriptions.
   if (current.sg === DAILY_FIVE_GROUP) {
     const run = useCircuit.getState().run
-    if (run && !run.ended || st.active.entries.some(e => e.sets?.some(hasCompletedWork))) {
+    if ((run && !run.ended) || st.active.entries.some(e => e.sets?.some(hasCompletedWork))) {
       toast(t('Finish the current workout first.')); return
     }
     if (!dailyFiveAlternatives(current.id).includes(ex.id)) { toast(t('No suitable suggestions with these filters. Browse below or change gym.')); return }
