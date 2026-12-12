@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSession, swapPick, sessionRoutine, targetMuscles, estimateMinutes, capOf } from './session-builder.js'
+import { buildSession, swapPick, sessionRoutine, targetMuscles, estimateMinutes, capOf, QUICK_DURATIONS, FULL_BODY_TERMS } from './session-builder.js'
 import { EXIDX } from './exercises.js'
 import { musclesOf } from './muscles.js'
 import { exAvailable } from './equipment.js'
@@ -86,5 +86,20 @@ describe('session builder', () => {
 
   it('nothing picked, nothing built', () => {
     expect(buildSession(base(), opts({ terms: [] })).picks).toEqual([])
+  })
+})
+
+describe('quick full-body presets', () => {
+  it('offers the three supported gym session durations', () => {
+    expect(QUICK_DURATIONS).toEqual([30, 40, 45])
+  })
+  it.each(QUICK_DURATIONS)('builds a nonempty equipment-aware session for %i minutes', minutes => {
+    const S = { ...base(), equipFilterOn: true, activeEquipId: 'home', equipProfiles: [{ id: 'home', name: 'Home', equipment: [], accV: 3 }] }
+    const session = buildSession(S, opts({ terms: FULL_BODY_TERMS, minutes }))
+    expect(session.profileName).toBe('Home')
+    expect(session.picks.length).toBeGreaterThan(0)
+    expect(new Set(session.picks.map(p => p.id)).size).toBe(session.picks.length)
+    expect(session.picks.every(p => exAvailable(S, EXIDX[p.id]))).toBe(true)
+    expect(session.minutes).toBe(estimateMinutes(session.picks.map(p => p.cfg)))
   })
 })
