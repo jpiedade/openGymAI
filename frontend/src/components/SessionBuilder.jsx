@@ -11,7 +11,9 @@ import { startBuiltSession, exerciseDetailSheet } from '../sheets.jsx'
 import { nav } from '../lib/nav.js'
 import { Thumb } from './Media.jsx'
 import Icon from './Icon.jsx'
-import { Button, Segmented } from './ui.jsx'
+import { Button, Segmented, SelectRow } from './ui.jsx'
+import { gymsOf, switchGym } from '../lib/gym-inventory.js'
+import { activeProfile } from '../lib/equipment.js'
 import { isoRun } from '../lib/bidi.js'
 
 /* Tap muscles, get a session (lib/session-builder.js). Opened from Exercises → By muscle once a
@@ -23,7 +25,10 @@ const termName = term => { const g = groupOfTerm(term); return g ? t(g.name) : t
 const whyLine = why => why.map(w => (w[0] === 'A classic for {0}' ? t(w[0], t(w[1])) : t(...w))).join(' · ')
 const amount = c => isoRun(c.mode === 'time' ? `${c.sets} × ${c.sec} s` : `${c.sets} × ${c.reps}`)
 
-export function SessionBuilder ({ terms, close }) {
+const FULL_BODY_TERMS = ['chest', 'lats', 'quadriceps', 'hamstring', 'abs', 'front-delts']
+const QUICK_DURATIONS = [30, 40, 45]
+
+export function SessionBuilder ({ terms, close, quick = false }) {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const [minutes, setMinutes] = useState(40)
@@ -34,7 +39,18 @@ export function SessionBuilder ({ terms, close }) {
     for (const [i, sd] of swaps) out = swapPick(S, out, i, { seed: sd })
     return out
   }, [S.workouts, S.equipProfiles, S.activeEquipId, S.equipFilterOn, S.bench, S.dumbbells, S.customEx, S.favEx, terms, minutes, seed, swaps]) // eslint-disable-line react-hooks/exhaustive-deps
-  const title = terms.map(termName).join(' + ')
+  const title = quick ? t('Full Body') : terms.map(termName).join(' + ')
+  const gyms = quick ? gymsOf(S) : []
+  const active = activeProfile(S)
+  const chooseGym = id => {
+    if (useStore.getState().S.active) return
+    update(s => {
+      if (s.active) return
+      if (!id) { s.equipFilterOn = false; return }
+      if (gymsOf(s).some(p => p.id === id)) { switchGym(s, id); s.equipFilterOn = true }
+    })
+    setSwaps([])
+  }
   const shuffle = () => { setSwaps([]); setSeed(x => x + 1) }
   const swapOne = i => setSwaps(list => [...list, [i, seed * 31 + list.length + 7]])
   const start = () => startBuiltSession(session.picks.map(p => p.cfg), title, close)
@@ -51,8 +67,12 @@ export function SessionBuilder ({ terms, close }) {
     <div className="muted small" style={{ marginBottom: 12 }}>
       {session.profileName ? t('Built from what “{0}” has.', session.profileName) : t('Built from the whole library. Pick a gym in Settings to narrow it.')}
     </div>
+    {quick && gyms.length > 0 && <div className="list" style={{ marginBottom: 12 }}>
+      <SelectRow icon="house" title={t('Gym')} value={gyms.some(p => p.id === active?.id) ? active.id : ''}
+        options={[{ value: '', label: t('All equipment') }, ...gyms.map(p => ({ value: p.id, label: p.name }))]} onChange={chooseGym} />
+    </div>}
     <Segmented value={String(minutes)} onChange={v => { setSwaps([]); setMinutes(Number(v)) }}
-      options={DURATIONS.map(m => ({ value: String(m), label: t('{0} min', m) }))} />
+      options={(quick ? QUICK_DURATIONS : DURATIONS).map(m => ({ value: String(m), label: t('{0} min', m) }))} />
     {session.tired.length > 0 && <div className="sb-note small" data-sb-tired>
       <Icon name="figureStrength" />
       <span>{tn('{1} is still recovering, so it sits this one out.', '{1} are still recovering, so they sit this one out.', session.tired.length, new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(session.tired.map(m => t(MUSCLE_NAME[m]))))}</span>
@@ -87,3 +107,6 @@ export function SessionBuilder ({ terms, close }) {
 }
 
 export const sessionBuilderSheet = terms => useUI.getState().openSheet(close => <SessionBuilder terms={terms} close={close} />)
+
+// A shortcut from Today; no separate planner or workout history.
+export const fullBodyBuilderSheet = () => useUI.getState().openSheet(close => <SessionBuilder terms={FULL_BODY_TERMS} quick close={close} />)
