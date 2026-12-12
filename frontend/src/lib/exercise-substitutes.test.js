@@ -48,7 +48,7 @@ describe('ranked alternatives', () => {
   const source = EXIDX['0025']
   const match = id => ({ ...source, id })
   it('prioritizes eligible backups, then reviewed matches, and caps the total at five', () => {
-    const pool = ['0289', '0662', '0748', '0576', '0577', '0151'].map(id => EXIDX[id])
+    const pool = ['0289', '0662', '0748', '0576', '0577', '0151'].map(match)
     const ranked = rankedAlternatives([source, ...pool, pool[0]], source, ['0576', 'missing', '0576', source.id])
     expect(ranked.planned.map(e => e.id)).toEqual(['0576'])
     expect(ranked.reviewed.map(e => e.id)).toEqual(['0289', '0662', '0748', '0577'])
