@@ -6,7 +6,7 @@ import { uid } from '../lib/format.js'
 import { exOr } from '../lib/exercises.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
 import { groupOfTerm } from '../lib/muscle-filter.js'
-import { buildSession, swapPick, sessionRoutine, DURATIONS } from '../lib/session-builder.js'
+import { buildSession, swapPick, sessionRoutine, DURATIONS, QUICK_DURATIONS, FULL_BODY_TERMS } from '../lib/session-builder.js'
 import { startBuiltSession, exerciseDetailSheet } from '../sheets.jsx'
 import { nav } from '../lib/nav.js'
 import { Thumb } from './Media.jsx'
@@ -24,9 +24,6 @@ import { isoRun } from '../lib/bidi.js'
 const termName = term => { const g = groupOfTerm(term); return g ? t(g.name) : t(MUSCLE_NAME[term] || term) }
 const whyLine = why => why.map(w => (w[0] === 'A classic for {0}' ? t(w[0], t(w[1])) : t(...w))).join(' · ')
 const amount = c => isoRun(c.mode === 'time' ? `${c.sets} × ${c.sec} s` : `${c.sets} × ${c.reps}`)
-
-const FULL_BODY_TERMS = ['chest', 'lats', 'quadriceps', 'hamstring', 'abs', 'front-delts']
-const QUICK_DURATIONS = [30, 40, 45]
 
 export function SessionBuilder ({ terms, close, quick = false }) {
   const S = useStore(s => s.S)
