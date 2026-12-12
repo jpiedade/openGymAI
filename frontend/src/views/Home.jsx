@@ -11,6 +11,7 @@ import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, DAYS, DAY
 import { t, tn, dateLocale } from '../lib/i18n.js'
 import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet } from '../sheets.jsx'
 import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
+import { fullBodyBuilderSheet } from '../components/SessionBuilder.jsx'
 import { daySessionsStatus } from '../lib/day-sessions.js'
 import { deriveSessionName } from '../lib/session-merge.js'
 import LineChart from '../components/LineChart.jsx'
@@ -239,10 +240,13 @@ export default function Home() {
           and your other routines) is only reachable on a day with nothing planned. The one other
           way in, "Choose a different workout" on the weigh-in sheet, does not exist when the
           weigh-in is switched off. This is that door, and it starts nothing on its own. */}
-      {!S.active && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
-        <Button size="sm" variant="ghost" className="dim" icon="swap" onClick={startPickerSheet}>
-          {t('Choose a different workout')}
-        </Button>
+      {!S.active && <div style={{ marginTop: 10 }}>
+        <Button variant="tinted" icon="figureStrength" onClick={fullBodyBuilderSheet}>{t('Full Body')}</Button>
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+          <Button size="sm" variant="ghost" className="dim" icon="swap" onClick={startPickerSheet}>
+            {t('Choose a different workout')}
+          </Button>
+        </div>
       </div>}
       <SeasonDeco spot="home-hero" />
     </div>
