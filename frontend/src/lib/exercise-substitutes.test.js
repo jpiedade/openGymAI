@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EXDB, EXIDX } from './exercises.js'
 import { eqAvailable } from './equipment.js'
-import { SUBSTITUTE_FAMILIES, suggestedSubstitutes, relatedSubstitutes } from './exercise-substitutes.js'
+import { SUBSTITUTE_FAMILIES, suggestedSubstitutes, relatedSubstitutes, rankedAlternatives } from './exercise-substitutes.js'
 
 describe('reviewed substitutes', () => {
   it('covers every catalogue exercise, without relying on a manually mapped movement family', () => {
@@ -41,5 +41,35 @@ describe('reviewed substitutes', () => {
     expect(suggestedSubstitutes(EXDB, { ...EXIDX['0025'], custom: true })).toEqual([])
     expect(suggestedSubstitutes(EXDB, null)).toEqual([])
     expect(suggestedSubstitutes(EXDB, { id: '0025' })).toEqual([])
+  })
+})
+
+describe('ranked alternatives', () => {
+  const source = EXIDX['0025']
+  const match = id => ({ ...source, id })
+  it('prioritizes eligible backups, then reviewed matches, and caps the total at five', () => {
+    const pool = ['0289', '0662', '0748', '0576', '0577', '0151'].map(id => EXIDX[id])
+    const ranked = rankedAlternatives([source, ...pool, pool[0]], source, ['0576', 'missing', '0576', source.id])
+    expect(ranked.planned.map(e => e.id)).toEqual(['0576'])
+    expect(ranked.reviewed.map(e => e.id)).toEqual(['0289', '0662', '0748', '0577'])
+    expect(ranked.related).toEqual([])
+  })
+  it('fills remaining places with separately labelled related exercises without duplicates', () => {
+    const related = match('custom-related')
+    const result = rankedAlternatives([source, EXIDX['0289'], related, related], source, [])
+    expect(result.planned).toEqual([])
+    expect(result.reviewed.map(e => e.id)).toEqual(['0289'])
+    expect(result.related.map(e => e.id)).toEqual(['custom-related'])
+  })
+  it('returns fewer alternatives rather than inventing unavailable equipment', () => {
+    const pool = EXDB.filter(e => eqAvailable(['dumbbell'], e))
+    const result = rankedAlternatives(pool, source, ['0289'])
+    expect(result.planned).toEqual([])
+    expect(result.reviewed.map(e => e.id)).toEqual(['0662'])
+    expect([...result.reviewed, ...result.related].every(e => eqAvailable(['dumbbell'], e))).toBe(true)
+  })
+  it('handles empty pools and respects the explicit limit', () => {
+    expect(rankedAlternatives([], source, ['0289'])).toEqual({ planned: [], reviewed: [], related: [] })
+    expect(rankedAlternatives([EXIDX['0289']], source, [], 0)).toEqual({ planned: [], reviewed: [], related: [] })
   })
 })
