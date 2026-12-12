@@ -63,7 +63,7 @@ import MuscleExplorer from './components/MuscleExplorer.jsx'
 import GymHiddenLine from './components/GymHiddenLine.jsx'
 import ExerciseViewToggle from './components/ExerciseViewToggle.jsx'
 import { sameMuscleFirst, swapMuscleOf } from './lib/similar-exercises.js'
-import { suggestedSubstitutes, relatedSubstitutes } from './lib/exercise-substitutes.js'
+import { rankedAlternatives } from './lib/exercise-substitutes.js'
 import { backupSuggestions } from './lib/backup-suggestions.js'
 import { refusalsFor, markUsed } from './lib/session-targets.js'
 import { isGymSplit, brandAt, withExGym, currentGymId, cleanBrand, BRAND_MAX, placesOf, onlyPlace } from './lib/gym-split.js'
@@ -2062,7 +2062,6 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     : t('Add “{0}”', exerciseNameText(e))
   const usage = usageMap(st)
   const [q, setQ] = useState('')
-  const backupList = (Array.isArray(backups) ? backups : []).map(id => EXIDX[id]).filter(Boolean)
   // What a swap is away from: the picker opens on what trains the same muscle, if anything you
   // can use does, and "All" is one tap back to everything. Suggested substitutes (#674) lead
   // whichever list that is.
@@ -2113,11 +2112,11 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
   const ranked = q.trim() ? sortYoursFirst(narrowedList, st, usage) : sortFavouritesFirst(narrowedList, st)
   const f = bp === SAME ? sameMuscleFirst(ranked, likeEx) : ranked
   const showSuggestions = !!like && !q.trim() && bp !== '★' && bp !== '☆'
-  // A planned backup is already listed first, so it is not suggested a second time.
-  const pool = backupList.length && !q.trim() ? f.filter(e => !backupList.includes(e)) : f
-  const closeMatches = showSuggestions ? suggestedSubstitutes(pool, likeEx) : []
-  const suggested = closeMatches.length ? closeMatches : showSuggestions ? relatedSubstitutes(pool, likeEx) : []
-  const remaining = f.filter(e => !suggested.includes(e))
+  const { planned: backupList, reviewed: closeMatches, related: suggested } = showSuggestions
+    ? rankedAlternatives(f, likeEx, backups)
+    : { planned: [], reviewed: [], related: [] }
+  const offeredIds = new Set([...backupList, ...closeMatches, ...suggested].map(e => e.id))
+  const remaining = f.filter(e => !offeredIds.has(e.id))
   const chosenCount = Object.keys(usage).length
   const favCount = (st.favEx || []).length
   const special = bp === '★' || bp === '☆'
@@ -2211,15 +2210,19 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     </>}
     {showSuggestions && <section aria-label={t('Suggested substitutes')}>
       <h4 className="sec">{t('Suggested substitutes')}</h4>
-      <p className="small dim" style={{ margin: '0 0 8px' }}>{closeMatches.length ? t('Same movement and muscle') : suggested.length
+      {closeMatches.length > 0 && <>
+        <p className="small dim" style={{ margin: '0 0 8px' }}>{t('Same movement and muscle')}</p>
+        <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>{closeMatches.map(pickRow)}</div>
+      </>}
+      {(suggested.length > 0 || !closeMatches.length && !backupList.length) && <p className="small dim" style={{ margin: '0 0 8px' }}>{suggested.length
         ? suggested.some(e => e.cat !== likeEx.cat) ? t('Same muscle, different exercise type. Check suitability.')
           : suggested.some(e => e.tg !== likeEx.tg) ? t('Related muscles and exercise type. The movement may differ.')
           : t('Same muscle and exercise type. The movement may differ.')
-        : t('No suitable suggestions with these filters. Browse below or change gym.')}</p>
+        : t('No suitable suggestions with these filters. Browse below or change gym.')}</p>}
       <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>{suggested.map(pickRow)}</div>
     </section>}
     {like && <h4 className="sec">{q.trim() ? t('Search results') : bp === SAME ? t('Same muscle: {0}', t(MUSCLE_NAME[likeTg] || likeTg))
-      : suggested.length || backupList.length ? t('All other exercises') : t('All exercises')}</h4>}
+      : offeredIds.size ? t('All other exercises') : t('All exercises')}</h4>}
     <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>
       {!special && <div className="item ex-new" {...tappable(() => customExSheet(null, ex => onPick(ex), q.trim()))}>
         <div className="thumb thumb-x"><Icon name="plusCircle" /></div>

@@ -23,21 +23,43 @@ export const SUBSTITUTE_FAMILIES = {
 const familyOf = new Map(Object.entries(SUBSTITUTE_FAMILIES).flatMap(([family, ids]) => ids.map(id => [id, family])))
 
 // The caller applies equipment/search filters and favourite order before asking for suggestions.
-export function suggestedSubstitutes(list, exercise) {
+export function suggestedSubstitutes(list, exercise, limit = 3) {
   const family = !exercise?.custom && familyOf.get(exercise?.id)
   if (!family || !exercise.tg) return []
   return list.filter(candidate => !candidate.custom && candidate.id !== exercise.id &&
-    candidate.tg === exercise.tg && familyOf.get(candidate.id) === family).slice(0, 3)
+    candidate.tg === exercise.tg && familyOf.get(candidate.id) === family).slice(0, limit)
 }
 
 // Prefer the same type and primary muscle, then related muscles, then a labelled type change.
-export function relatedSubstitutes(list, exercise) {
+export function relatedSubstitutes(list, exercise, limit = 3) {
   if (!exercise?.tg || !exercise.cat) return []
   const candidates = list.filter(candidate => candidate.id !== exercise.id)
   const sameType = candidates.filter(candidate => candidate.cat === exercise.cat)
   const sameMuscle = sameType.filter(candidate => candidate.tg === exercise.tg)
-  if (sameMuscle.length) return sameMuscle.slice(0, 3)
+  if (sameMuscle.length) return sameMuscle.slice(0, limit)
   const muscles = new Set([exercise.tg, exercise.mg, ...(exercise.sm || [])].filter(Boolean))
   const related = sameType.filter(candidate => [candidate.tg, candidate.mg, ...(candidate.sm || [])].some(muscle => muscle && muscles.has(muscle)))
-  return (related.length ? related : candidates.filter(candidate => candidate.tg === exercise.tg)).slice(0, 3)
+  return (related.length ? related : candidates.filter(candidate => candidate.tg === exercise.tg)).slice(0, limit)
+}
+
+// Keep reviewed matches and fallback suggestions separate so the UI never labels a
+// different movement as an equivalent. The caller supplies the equipment-filtered,
+// favourite-ranked catalogue. Planned backups are accepted only from that eligible pool.
+export function rankedAlternatives(list, exercise, backups = [], limit = 5) {
+  const max = Number.isInteger(limit) ? Math.min(5, Math.max(0, limit)) : 5
+  const byId = new Map()
+  for (const candidate of list || []) {
+    if (candidate?.id && candidate.id !== exercise?.id && !byId.has(candidate.id)) byId.set(candidate.id, candidate)
+  }
+  const planned = []
+  for (const id of Array.isArray(backups) ? backups : []) {
+    if (planned.length >= max) break
+    if (!byId.has(id)) continue
+    planned.push(byId.get(id))
+    byId.delete(id)
+  }
+  const reviewed = suggestedSubstitutes([...byId.values()], exercise, max - planned.length)
+  for (const e of reviewed) byId.delete(e.id)
+  const related = relatedSubstitutes([...byId.values()], exercise, max - planned.length - reviewed.length)
+  return { planned, reviewed, related }
 }
