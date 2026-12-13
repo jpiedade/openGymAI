@@ -2299,7 +2299,8 @@ function commitActiveSwap(index, ex, cfg, snapshot = swapSnapshot(S().active)) {
   if (circuitSwapBlocked()) return
   const st = S()
   const current = st.active?.entries?.[index]
-  if (!current || !swapSnapshotMatches(st.active, snapshot) || current.id === ex.id) return
+  if (!current || !swapSnapshotMatches(st.active, snapshot)) { toast(t('Try again')); return }
+  if (current.id === ex.id) return
   // A swap is an in-place substitution — routine identity is unchanged, so the replacement
   // keeps the slot's own `rid` and reads its prescription from that routine (not a
   // session-wide one). A slot with no `rid` is freestyle.
@@ -2320,7 +2321,7 @@ function commitActiveSwap(index, ex, cfg, snapshot = swapSnapshot(S().active)) {
 
   const apply = options => {
     if (circuitSwapBlocked()) return
-    if (!swapSnapshotMatches(S().active, snapshot)) return
+    if (!swapSnapshotMatches(S().active, snapshot)) { toast(t('Try again')); return }
     // A timed callback closes over entry/set indexes. Invalidate it before the selected
     // occurrence can be replaced or a new entry shifts those indexes.
     ui().stopWork()
