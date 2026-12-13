@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { swapActiveExercise } from './active-exercise-swap.js'
+import { swapActiveExercise, swapSnapshot, swapSnapshotMatches } from './active-exercise-swap.js'
 
 const entry = (id, { sg, done = false, target, sets } = {}) => ({
   id,
@@ -97,5 +97,18 @@ describe('partially completed unilateral exercise', () => {
     expect(swapActiveExercise(active, 0, replacement(), { loggedConfirmed: true })).toEqual({ inserted: true, index: 1 })
     expect(active.entries[0]).toBe(original)
     expect(active.entries[0].sets[0].sides.L.done).toBe(true)
+  })
+})
+
+describe('stale swap snapshot', () => {
+  it('rejects a changed session or entries, but allows cursor movement', () => {
+    const active = { id: 'one', start: 10, cur: 0, entries: [entry('bench'), entry('row')] }
+    const token = swapSnapshot(active)
+    expect(swapSnapshotMatches({ ...active, cur: 1 }, token)).toBe(true)
+    expect(swapSnapshotMatches({ ...active, id: 'two' }, token)).toBe(false)
+    expect(swapSnapshotMatches({ ...active, entries: [...active.entries].reverse() }, token)).toBe(false)
+    active.entries[0].sets[0].done = true
+    expect(swapSnapshotMatches(active, token)).toBe(false)
+    expect(swapSnapshotMatches(null, null)).toBe(false)
   })
 })

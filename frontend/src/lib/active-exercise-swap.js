@@ -46,3 +46,14 @@ export function swapActiveExercise(active, index, replacement, {
   active.cur = insertAt
   return { inserted: true, index: insertAt }
 }
+
+// A picker or confirmation can outlive a session update (including Watch sync).
+// Fail closed if its exact entry list changed. The cursor is deliberately excluded.
+export function swapSnapshot(active) {
+  if (!Array.isArray(active?.entries)) return null
+  return JSON.stringify([active.id ?? null, active.start ?? null, active.entries])
+}
+
+export function swapSnapshotMatches(active, snapshot) {
+  return typeof snapshot === 'string' && swapSnapshot(active) === snapshot
+}
