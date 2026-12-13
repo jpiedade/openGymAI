@@ -31,6 +31,8 @@ import { defaultConfig, lastBW } from './history.js'
 import { activityStimuli } from './activities.js'
 
 export const DURATIONS = [20, 40, 60]
+export const QUICK_DURATIONS = [30, 40, 45]
+export const FULL_BODY_TERMS = ['chest', 'lats', 'quadriceps', 'hamstring', 'abs', 'front-delts']
 export const MAX_PICKS = 9
 const DAY = 86400000
 
