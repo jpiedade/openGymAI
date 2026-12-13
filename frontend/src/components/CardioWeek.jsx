@@ -9,6 +9,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { fmtNum, fmtDate } from '../lib/format.js'
 import { runningEfficiency } from '../lib/running-efficiency.js'
+import { isOn } from '../lib/modules.js'
 import { fmtSpeed, speedUnitOf } from '../lib/speed.js'
 import { fmtDist, distUnitOf } from '../lib/distance.js'
 import {
@@ -170,6 +171,6 @@ export default function CardioWeekCard({ S }) {
         style={{ '--h': series[i] / top }} aria-hidden="true" />)}
     </div>
     <div className="row between small muted cardio-axis"><span>{fmtDate(weeks[0].week, true)}</span><span>{t('This week')}</span></div>
-    <RunningEfficiency S={S} />
+    {isOn(S, 'health') && <RunningEfficiency S={S} />}
   </div>
 }
