@@ -53,7 +53,7 @@ const treadmill = (S, e) => {
   return modeForEntry(e) === 'cardio' && kindOfEntry(e, S) === 'run' &&
     /treadmill/i.test(String(ex?.n || ex?.name || ''))
 }
-const strength = e => modeForEntry(e) === 'reps' && (e.sets || []).some(row => !isWarmupRow(row) && hasCompletedWork(row))
+const strength = e => !!e && modeForEntry(e) === 'reps' && Array.isArray(e.sets) && e.sets.some(row => !isWarmupRow(row) && hasCompletedWork(row))
 
 // Compare steady runs only, same catalogue/custom ID and logged strength context.
 // Conditions such as temperature, sleep, caffeine and actual session order are
