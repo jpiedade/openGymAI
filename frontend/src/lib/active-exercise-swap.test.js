@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { swapActiveExercise } from './active-exercise-swap.js'
+import { swapActiveExercise, swapSnapshot, swapSnapshotMatches } from './active-exercise-swap.js'
 
 const entry = (id, { sg, done = false, target, sets } = {}) => ({
   id,
@@ -84,5 +84,29 @@ describe('safe active exercise swap', () => {
     expect(active.entries.includes(partner)).toBe(true)
     expect(active.entries.at(-1)).toBe(unrelated)
     expect(active.cur).toBe(cursor)
+  })
+})
+
+describe('swap safety regressions', () => {
+  it('preserves a partially completed unilateral set', () => {
+    const logged = entry('row', { sets: [{ done: false, sides: {
+      L: { w: 12, r: 8, done: true }, R: { w: 12, r: 8, done: false }
+    } }] })
+    const active = { cur: 0, entries: [logged] }
+    expect(swapActiveExercise(active, 0, replacement())).toEqual({ needsConfirmation: true, grouped: false, index: 0 })
+    expect(swapActiveExercise(active, 0, replacement(), { loggedConfirmed: true })).toEqual({ inserted: true, index: 1 })
+    expect(active.entries[0]).toBe(logged)
+    expect(active.entries[0].sets[0].sides.L.done).toBe(true)
+  })
+
+  it('rejects a stale picker after a session or entry changes, but allows cursor movement', () => {
+    const active = { id: 'one', start: 10, cur: 0, entries: [entry('bench'), entry('row')] }
+    const token = swapSnapshot(active)
+    expect(swapSnapshotMatches({ ...active, cur: 1 }, token)).toBe(true)
+    expect(swapSnapshotMatches({ ...active, id: 'two' }, token)).toBe(false)
+    expect(swapSnapshotMatches({ ...active, entries: [...active.entries].reverse() }, token)).toBe(false)
+    active.entries[0].sets[0].done = true
+    expect(swapSnapshotMatches(active, token)).toBe(false)
+    expect(swapSnapshotMatches(null, null)).toBe(false)
   })
 })

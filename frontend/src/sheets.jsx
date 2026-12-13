@@ -108,7 +108,7 @@ import { shareRoutineSheet } from './components/RoutineShare.jsx'
 import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
 import { repeatSessionEntries } from './lib/session-repeat.js'
-import { swapActiveExercise } from './lib/active-exercise-swap.js'
+import { swapActiveExercise, swapSnapshot, swapSnapshotMatches } from './lib/active-exercise-swap.js'
 import WarmupConfig from './components/WarmupConfig.jsx'
 import { warmupModeOf, ownRowsOf } from './lib/warmup-ramp.js'
 import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet-keyboard.js'
@@ -2248,9 +2248,16 @@ export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCo
 
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).
+function swapClockRunning() {
+  const run = useCircuit.getState().run
+  return !!(run && !run.ended)
+}
+
 export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
   const active = S().active
   if (!active?.entries?.[index]) return
+  if (swapClockRunning()) { toast(t('Stop the clock')); return }
+  const snapshot = swapSnapshot(active)
 
   // The "+" on a picker row commits with the default config, exactly as it does in the add
   // flows; tapping the row still opens the config sheet first.
@@ -2268,7 +2275,7 @@ export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
     // The picker is a chooser here, not a stack you keep adding from: one swap, then back to
     // the workout. (The add flow deliberately leaves it open.)
     picker.close()
-    commitActiveSwap(index, ex, cfg)
+    commitActiveSwap(index, ex, cfg, snapshot)
   }
 }
 
@@ -2285,10 +2292,11 @@ export function swapActiveWorkoutToBackup(index, backupId) {
   commitActiveSwap(index, ex, cfg)
 }
 
-function commitActiveSwap(index, ex, cfg) {
+function commitActiveSwap(index, ex, cfg, snapshot = swapSnapshot(S().active)) {
   const st = S()
   const current = st.active?.entries?.[index]
-  if (!current) return
+  if (swapClockRunning()) { toast(t('Stop the clock')); return }
+  if (!current || !swapSnapshotMatches(st.active, snapshot) || current.id === ex.id) return
   // A swap is an in-place substitution — routine identity is unchanged, so the replacement
   // keeps the slot's own `rid` and reads its prescription from that routine (not a
   // session-wide one). A slot with no `rid` is freestyle.
@@ -2308,6 +2316,8 @@ function commitActiveSwap(index, ex, cfg) {
   }
 
   const apply = options => {
+    if (swapClockRunning()) { toast(t('Stop the clock')); return }
+    if (!swapSnapshotMatches(S().active, snapshot)) return
     // A timed callback closes over entry/set indexes. Invalidate it before the selected
     // occurrence can be replaced or a new entry shifts those indexes.
     ui().stopWork()
@@ -2325,7 +2335,7 @@ function commitActiveSwap(index, ex, cfg) {
       }
     }
   }
-  const logged = (current.sets || []).some(set => set.done === true)
+  const logged = (current.sets || []).some(hasCompletedWork)
   if (!logged) { apply(); return }
 
   if (current.sg) {
