@@ -324,6 +324,7 @@ export default function FocusView({
         <button className="iconbtn" aria-label={t('Details')} onClick={() => exerciseDetailSheet(ex)}><Icon name="info" /></button>
         {isWarmupRow(set) && <Glyph icon="flame" emoji="🔥" className="focus-warmup" label={t('Warm-up')} />}
         {isFailureSet(set) && <span className="focus-failure" role="img" aria-label={t('Taken to failure')}>{t('F')}</span>}
+        {onSwap && <button type="button" className="iconbtn" aria-label={t('Swap exercise')} title={t('Swap exercise')} disabled={busy} onClick={onSwap}><Icon name="swap" /></button>}
         <button className="iconbtn" aria-label={t('More')} onClick={openExerciseMenu}><Icon name="more" /></button>
       </header>
 
