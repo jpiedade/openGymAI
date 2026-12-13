@@ -8,6 +8,10 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { fmtNum, fmtDate } from '../lib/format.js'
+import { runningEfficiency } from '../lib/running-efficiency.js'
+import { isOn } from '../lib/modules.js'
+import { fmtSpeed, speedUnitOf } from '../lib/speed.js'
+import { fmtDist, distUnitOf } from '../lib/distance.js'
 import {
   CARDIO_KINDS, KIND_LABEL, KIND_ICON, GOALS_MAX, GOAL_MAX, STEP, unitsOf, cardioGoalsOf, withCardioGoals,
   cardioWeekTotals, goalValue, shownUnit, toShown, fromShown, suggestedShown,
@@ -96,6 +100,29 @@ export function GoalSheet({ initial = null }) {
 }
 const goalSheet = () => useUI.getState().openSheet(() => <GoalSheet />)
 
+function RunningEfficiency({ S }) {
+  const { latest, previous, deltaHr } = runningEfficiency(S)
+  if (!latest) return null
+  const label = r => [
+    fmtSpeed(r.speed, speedUnitOf(S)), t('{0} min', fmtNum(r.minutes)),
+    fmtDist(r.km, distUnitOf(S)), t('Incline') + ' ' + fmtNum(r.incline) + '%'
+  ].join(' · ')
+  const bpm = r => r.avgHr == null ? t('No data') : fmtNum(r.avgHr) + ' bpm'
+  const detail = r => <div className="row between" style={{ alignItems: 'flex-start', gap: 8 }}>
+    <div><div>{fmtDate(r.day, true)}</div><div className="small muted">{label(r)}</div></div>
+    <strong style={{ flex: 'none' }}>{bpm(r)}</strong>
+  </div>
+  return <section data-running-efficiency style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+    <h3 style={{ margin: '0 0 8px' }}>{t('Run')} · {t('Heart rate')} ({t('Average')})</h3>
+    {detail(latest)}
+    {previous && <>
+      <div className="small muted" style={{ margin: '10px 0 4px' }}>{t('Compare')}</div>
+      {detail(previous)}
+      <div className="small" style={{ marginTop: 8 }}>Δ {deltaHr > 0 ? '+' : ''}{fmtNum(deltaHr)} bpm</div>
+    </>}
+  </section>
+}
+
 export default function CardioWeekCard({ S }) {
   const goals = cardioGoalsOf(S)
   const weeks = cardioWeekTotals(S)
@@ -144,5 +171,6 @@ export default function CardioWeekCard({ S }) {
         style={{ '--h': series[i] / top }} aria-hidden="true" />)}
     </div>
     <div className="row between small muted cardio-axis"><span>{fmtDate(weeks[0].week, true)}</span><span>{t('This week')}</span></div>
+    {isOn(S, 'health') && <RunningEfficiency S={S} />}
   </div>
 }

@@ -1,5 +1,6 @@
 import { tempoSheet } from './components/Tempo.jsx'
 import { useCircuit } from './store/useCircuit.js'
+import { DAILY_FIVE_GROUP, dailyFiveEntry, dailyFivePlan, dailyFiveAlternatives } from './lib/daily-five.js'
 import { CircuitResults } from './components/CircuitCard.jsx'
 import { normalizeTempo, repSec } from './lib/tempo.js'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -108,7 +109,7 @@ import { shareRoutineSheet } from './components/RoutineShare.jsx'
 import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
 import { repeatSessionEntries } from './lib/session-repeat.js'
-import { swapActiveExercise } from './lib/active-exercise-swap.js'
+import { swapActiveExercise, swapSnapshot, swapSnapshotMatches } from './lib/active-exercise-swap.js'
 import WarmupConfig from './components/WarmupConfig.jsx'
 import { warmupModeOf, ownRowsOf } from './lib/warmup-ramp.js'
 import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet-keyboard.js'
@@ -2248,9 +2249,33 @@ export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCo
 
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).
+// The running circuit holds a snapshot of its stations and their entry indices.
+function circuitSwapBlocked() {
+  const run = useCircuit.getState().run
+  if (!run || run.ended) return false
+  toast(t('Stop the clock'))
+  return true
+}
+
 export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
+  if (circuitSwapBlocked()) return
   const active = S().active
   if (!active?.entries?.[index]) return
+  const snapshot = swapSnapshot(active)
+  const current = active.entries[index]
+  if (current.sg === DAILY_FIVE_GROUP) {
+    if (active.entries.some(e => e.sets?.some(hasCompletedWork))) {
+      toast(t('Finish the current workout first.')); return
+    }
+    menuSheet({
+      title: t('Swap exercise'),
+      items: dailyFiveAlternatives(current.id).map(id => ({
+        icon: 'swap', label: exerciseNameFor(EXIDX[id]),
+        onClick: () => commitActiveSwap(index, EXIDX[id], null, snapshot)
+      }))
+    })
+    return
+  }
 
   // The "+" on a picker row commits with the default config, exactly as it does in the add
   // flows; tapping the row still opens the config sheet first.
@@ -2268,7 +2293,7 @@ export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
     // The picker is a chooser here, not a stack you keep adding from: one swap, then back to
     // the workout. (The add flow deliberately leaves it open.)
     picker.close()
-    commitActiveSwap(index, ex, cfg)
+    commitActiveSwap(index, ex, cfg, snapshot)
   }
 }
 
@@ -2285,10 +2310,29 @@ export function swapActiveWorkoutToBackup(index, backupId) {
   commitActiveSwap(index, ex, cfg)
 }
 
-function commitActiveSwap(index, ex, cfg) {
+function commitActiveSwap(index, ex, cfg, snapshot = swapSnapshot(S().active)) {
+  if (circuitSwapBlocked()) return
   const st = S()
   const current = st.active?.entries?.[index]
-  if (!current) return
+  if (!current || !swapSnapshotMatches(st.active, snapshot)) { toast(t('Try again')); return }
+  if (current.id === ex.id) return
+  // Daily 5 keeps the five fixed-length stations and bodyweight prescriptions.
+  // Never apply a stale menu choice, change a running clock, or relabel completed work.
+  if (current.sg === DAILY_FIVE_GROUP) {
+    if (st.active.entries.some(e => e.sets?.some(hasCompletedWork))) {
+      toast(t('Finish the current workout first.')); return
+    }
+    if (!dailyFiveAlternatives(current.id).includes(ex.id)) {
+      toast(t('No suitable suggestions with these filters. Browse below or change gym.')); return
+    }
+    ui().stopWork()
+    update(state => {
+      if (!swapSnapshotMatches(state.active, snapshot)) return
+      if (state.active.entries.some(e => e.sets?.some(hasCompletedWork))) return
+      swapActiveExercise(state.active, index, dailyFiveEntry({ id: ex.id }))
+    }, true)
+    return
+  }
   // A swap is an in-place substitution — routine identity is unchanged, so the replacement
   // keeps the slot's own `rid` and reads its prescription from that routine (not a
   // session-wide one). A slot with no `rid` is freestyle.
@@ -2308,6 +2352,8 @@ function commitActiveSwap(index, ex, cfg) {
   }
 
   const apply = options => {
+    if (circuitSwapBlocked()) return
+    if (!swapSnapshotMatches(S().active, snapshot)) { toast(t('Try again')); return }
     // A timed callback closes over entry/set indexes. Invalidate it before the selected
     // occurrence can be replaced or a new entry shifts those indexes.
     ui().stopWork()
@@ -2325,7 +2371,7 @@ function commitActiveSwap(index, ex, cfg) {
       }
     }
   }
-  const logged = (current.sets || []).some(set => set.done === true)
+  const logged = (current.sets || []).some(hasCompletedWork)
   if (!logged) { apply(); return }
 
   if (current.sg) {
@@ -4182,13 +4228,15 @@ export function repeatWorkout(w, close) {
 // A built session (components/SessionBuilder.jsx, lib/session-builder.js) as a freestyle workout
 // dated today: each exercise built the way one added to a running session is (buildSessionEntry),
 // so it opens at last time's numbers, or the pick's own sets and reps for an exercise new to you.
-export function startBuiltSession(cfgs, name, close) {
+export function startBuiltSession(cfgs, name, close, { dailyFive = false } = {}) {
   const st = S()
   if (st.active) { toast(t('Finish the current workout first.')); return }
   const go = bw => {
     if (S().active) { toast(t('Finish the current workout first.')); return }
     const now = S()
-    const entries = cfgs.map(c => ({ id: c.id, ...buildSessionEntry(now, c.id, c, null) }))
+    const entries = dailyFive
+      ? dailyFivePlan(cfgs.map(c => c.id)).map(dailyFiveEntry)
+      : cfgs.map(c => ({ id: c.id, ...buildSessionEntry(now, c.id, c, null) }))
     update(s => {
       s.active = {
         id: uid(), d: todayISO(), start: Date.now(), routineIds: [],
@@ -4198,9 +4246,9 @@ export function startBuiltSession(cfgs, name, close) {
     })
     useUI.getState().stopRest()
     if (close) closeThenNav(close, '/workout'); else navToWorkout()
-    autoGymHere()
+    if (!dailyFive) autoGymHere()
   }
-  if (st.weighIn === false || !isOn(st, 'body')) { go(null); return }
+  if (dailyFive || st.weighIn === false || !isOn(st, 'body')) { go(null); return }
   if (close) close()
   bwSheet({ required: true, onDone: go })
 }
